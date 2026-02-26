@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Elite Tier Designer Pro</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        :root { 
+            --bg: #121212; --panel: #1e1e1e; --accent: #4a90e2; --text: #ffffff; --border: #333; --select: #f1c40f; 
+            /* Item Logic Variables */
+            --item-sh-col: #000000; --item-sh-size: 3px; --item-sh-hard: 1px; --item-sh-op: 0.8;
+            --item-hbg-col: rgba(0,0,0,0.7); --item-hbg-op: 0.7;
+        }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        
+        /* NavBar & Groups */
+        .nab { background: var(--panel); padding: 0 20px; border-bottom: 1px solid var(--border); display: flex; gap: 12px; align-items: center; flex-shrink: 0; z-index: 9000; height: 55px; }
+        .group { display: flex; align-items: center; gap: 6px; }
+        input, button, select { padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); background: #2a2a2a; color: white; font-size: 13px; }
+        button { cursor: pointer; background: var(--accent); border: none; font-weight: bold; }
+
+        /* OtherOptionSection & Customization */
+        .dropdown { position: relative; height: 100%; display: flex; align-items: center; }
+        .dropdown-content { display: none; position: absolute; background: var(--panel); min-width: 360px; box-shadow: 0 8px 32px rgba(0,0,0,0.9); padding: 18px; border-radius: 10px; z-index: 9001; right: 0; top: 55px; border: 1px solid var(--border); max-height: 85vh; overflow-y: auto; }
+        .dropdown.active .dropdown-content { display: block; }
+        .slider-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 11px; color: #aaa; text-transform: uppercase; }
+        .slider-row input { flex: 1; }
+        .slider-row span { min-width: 80px; }
+        h4 { margin: 15px 0 5px; color: var(--accent); font-size: 10px; letter-spacing: 1px; border-bottom: 1px solid #333; padding-bottom: 3px; }
+
+        /* Board & Tiers */
+        #main-wrapper { flex-grow: 1; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+        #main-scroll-area { flex-grow: 1; overflow-y: auto; padding: 20px; scrollbar-width: thin; }
+        #capture-zone { background: var(--bg); padding-bottom: 20px; width: 100%; position: relative; }
+        .list-title { font-size: 48px; font-weight: 900; text-align: center; margin-bottom: 30px; outline: none; }
+        
+        .board { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+        .tier-row { display: flex; background: var(--panel); position: relative; min-height: 30px; }
+        .tier-header { display: flex; align-items: center; justify-content: center; flex-shrink: 0; position: relative; z-index: 2; overflow: hidden; }
+        .tier-text { color: white; font-weight: bold; outline: none; width: 100%; text-align: center; padding: 5px; line-height: 1.1; }
+        .tier-items { flex-grow: 1; display: flex; flex-wrap: wrap; padding: 5px; align-content: center; align-items: center; min-width: 100px; z-index: 2; }
+
+        /* TierEditSection Toolbars */
+        .action-anchor { width: 65px; position: relative; flex-shrink: 0; background: rgba(0,0,0,0.4); z-index: 3; }
+        .tier-actions { position: absolute; inset: 0; display: flex; opacity: 0; pointer-events: none; }
+        .tier-row:hover .tier-actions { opacity: 1; pointer-events: auto; }
+        .tier-actions.v-bar { flex-direction: column; } .tier-actions.v-bar .btn-tool { height: 25%; width: 100%; }
+        .tier-actions.grid-bar { flex-direction: row; flex-wrap: wrap; } .tier-actions.grid-bar .btn-tool { width: 50%; height: 50%; }
+        .tier-actions.h-bar { flex-direction: row; } .tier-actions.h-bar .btn-tool { flex: 1; height: 100%; }
+        .btn-tool { background: #333; color: white; border: 0.1px solid #111; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+
+        /* ItemBank */
+        .bank-wrapper { flex-shrink: 0; background: var(--panel); padding: 10px 20px; border-top: 2px solid var(--border); z-index: 1002; }
+        .bank-wrapper.collapsed { height: 40px; overflow: hidden; }
+        .bank-zone { border: 2px dashed var(--border); border-radius: 12px; min-height: 80px; max-height: 25vh; overflow-y: auto; display: flex; flex-wrap: wrap; padding: 10px; }
+
+        /* Items */
+        .item { background: #333; position: relative; cursor: grab; border: 2px solid transparent; overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+        .item.selected { border-color: var(--select); transform: scale(0.92); box-shadow: 0 0 15px var(--select); z-index: 500; }
+        .item img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+        .item span { position: absolute; bottom: 0; width: 100%; text-align: center; color: white; padding: 2px 0; outline: none; font-weight: bold; cursor: text; z-index: 5; }
+        
+        /* Item Contrast Styles */
+        .item.style-bg span { background: var(--item-hbg-col); opacity: var(--item-hbg-op); }
+        .item.style-shadow span { background: transparent; }
+
+        #multi-delete-btn { display: none; background: #e74c3c; position: fixed; bottom: 125px; right: 30px; z-index: 8000; border-radius: 50px; padding: 10px 20px; font-weight: bold; }
+    </style>
+</head>
+<body id="appBody" ondragover="allowDrop(event)" ondrop="handleExternalDrop(event)">
+
+    <nav class="nab" id="nab">
+        <div class="group" id="TierAddingSection">
+            <input type="text" id="tierNameInput" placeholder="Tier Name..." onkeydown="if(event.key==='Enter') createTierFromInput()">
+            <input type="color" id="tierColorInput" value="#444444">
+            <button onclick="createTierFromInput()">Add Tier</button>
+        </div>
+        <div class="group" id="ItemAddingSection">
+            <input type="text" id="itemTextInput" placeholder="Item Name/URL..." onkeydown="if(event.key==='Enter') createItems()">
+            <input type="file" id="fileInput" multiple accept="image/*" style="width: 80px;">
+            <button onclick="createItems()" style="background:#27ae60">Add Item</button>
+        </div>
+        
+        <div class="group" style="margin-left: auto;">
+            <button onclick="takeScreenshot()" style="background:#9b59b6">📸 PNG</button>
+            <div class="dropdown" id="settingsDropdown">
+                <button onclick="toggleSettings(event)" style="background:#555">⚙️ CUSTOMIZE</button>
+                <div class="dropdown-content" onclick="event.stopPropagation()">
+                    <h4>Tier Title</h4>
+                    <div class="slider-row"><span>Color</span><input type="color" id="titleCol" value="#ffffff" oninput="updateLayout()"></div>
+                    <div class="slider-row"><span>Size</span><input type="range" id="titleSize" min="20" max="100" value="48" oninput="updateLayout()"></div>
+
+                    <h4>Tier Row</h4>
+                    <div class="slider-row"><span>Rows BG</span><input type="color" id="tRowBg" value="#1e1e1e" oninput="updateLayout()"></div>
+                    <div class="slider-row"><span>Row H</span><input type="range" id="rangeH" min="30" max="400" value="80" oninput="updateLayout()"></div>
+                    <div class="slider-row"><span>Label W</span><input type="range" id="rangeW" min="20" max="500" value="120" oninput="updateLayout()"></div>
+                    
+                    <h4>Tier Label</h4>
+                    <div class="slider-row"><span>Font Color</span><input type="color" id="tLabelCol" value="#ffffff" oninput="updateLayout()"></div>
+                    <div class="slider-row"><span>Font Size</span><input type="range" id="rangeTF" min="10" max="60" value="18" oninput="updateLayout()"></div>
+                    <div class="slider-row"><span>Shad Size</span><input type="range" id="rangeTS" min="0" max="20" value="3" oninput="updateLayout()"></div>
+                    <div class="slider-row"><span>Shad Hard</span><input type="range" id="rangeTH" min="1" max="10" value="5" oninput="updateLayout()"></div>
+                    <div class="slider-row"><span>Shad Opac</span><input type="range" id="rangeTO" min="0" max="100" value="80" oninput="updateLayout()"></div>
+
+                    <h4>Item Section</h4>
+                    <div class="slider-row"><span>Style</span><select id="contrastMode" onchange="updateLayout()" style="flex:1"><option value="style-shadow">Font Shadow</option><option value="style-bg">Horizontal BG</option></select></div>
+                    <div class="slider-row"><span>Item %</span><input type="range" id="rangeS" min="10" max="100" value="90" oninput="updateLayout()"></div>
+                    <div class="slider-row"><span>Font Color</span><input type="color" id="itemFC" value="#ffffff" oninput="updateLayout()"></div>
+                    <div class="slider-row"><span>Font Size</span><input type="range" id="rangeF" min="6" max="30" value="10" oninput="updateLayout()"></div>
+                    <div class="slider-row"><span>Font Opac</span><input type="range" id="itemFO" min="0" max="100" value="100" oninput="updateLayout()"></div>
+                    
+                    <div id="itemShadControls">
+                        <div class="slider-row"><span>Shad Color</span><input type="color" id="itemShCol" value="#000000" oninput="updateLayout()"></div>
+                        <div class="slider-row"><span>Shad Size</span><input type="range" id="itemShS" min="0" max="15" value="3" oninput="updateLayout()"></div>
+                    </div>
+
+                    <div id="itemBgControls" style="display:none">
+                        <div class="slider-row"><span>BG Color</span><input type="color" id="itemHBGCol" value="#000000" oninput="updateLayout()"></div>
+                        <div class="slider-row"><span>BG Opac</span><input type="range" id="itemHBGO" min="0" max="100" value="70" oninput="updateLayout()"></div>
+                    </div>
+
+                    <hr style="border-color:#333">
+                    <button onclick="resetToTemplate()" style="background:#2980b9; width:100%; margin-bottom:5px;">🔄 Reset Template</button>
+                    <button onclick="location.reload()" style="background:#c0392b; width:100%; margin-bottom:5px;">⚠️ Factory Default</button>
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:5px;">
+                        <button onclick="saveData(false)" style="background:#27ae60">💾 Save JSON</button>
+                        <button onclick="saveData(true)" style="background:#8e44ad">📦 Save ZIP</button>
+                    </div>
+                    <button onclick="document.getElementById('loadInput').click()" style="width:100%; margin-top:5px;">📂 Load File</button>
+                    <input type="file" id="loadInput" style="display:none" onchange="loadData(event)">
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div id="main-wrapper">
+        <div id="main-scroll-area">
+            <div id="capture-zone">
+                <h1 class="list-title" id="listTitle" contenteditable="true">MY TIER LIST</h1>
+                <div id="board" class="board"></div>
+            </div>
+        </div>
+    </div>
+
+    <button id="multi-delete-btn" onclick="deleteSelected()">🗑️ Delete Selected (<span id="sel-count">0</span>)</button>
+
+    <div class="bank-wrapper" id="bankWrapper">
+        <div class="bank-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+            <label onclick="toggleBank()" style="cursor:pointer; font-size:12px; font-weight:bold;">ITEM BANK <span id="bankToggleArrow">▼</span></label>
+            <button onclick="clearBank()" style="background:#e74c3c; font-size:10px; padding:2px 8px;">🗑️ CLEAR</button>
+        </div>
+        <div id="bank" class="bank-zone" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
+    </div>
+
+    <script>
+        let selectedItems = new Set();
+        let lastLoadedConfig = null;
+
+        function toggleSettings(e) { e.stopPropagation(); document.getElementById('settingsDropdown').classList.toggle('active'); }
+        window.onclick = () => document.getElementById('settingsDropdown').classList.remove('active');
+        function toggleBank() {
+            const w = document.getElementById('bankWrapper');
+            w.classList.toggle('collapsed');
+            document.getElementById('bankToggleArrow').innerText = w.classList.contains('collapsed') ? '▲' : '▼';
+        }
+
+        // --- ADDING & REFOCUS ---
+        function createTierFromInput() {
+            const input = document.getElementById('tierNameInput');
+            addTier(input.value.trim() || "New", document.getElementById('tierColorInput').value);
+            input.value = ""; input.focus();
+        }
+
+        function createItems() {
+            const input = document.getElementById('itemTextInput'), fileEl = document.getElementById('fileInput'), val = input.value.trim();
+            if (val.startsWith('http')) spawnItem("", val);
+            else if (fileEl.files.length > 0) Array.from(fileEl.files).forEach(f => {
+                const rd = new FileReader(); rd.onload = (e) => spawnItem(val || f.name.split('.')[0], e.target.result); rd.readAsDataURL(f);
+            });
+            else spawnItem(val || "Item", null);
+            input.value = ""; fileEl.value = ""; input.focus();
+        }
+
+        function spawnItem(label, imgSrc, targetZone = 'bank') {
+            const item = document.createElement('div');
+            item.className = `item ${document.getElementById('contrastMode').value}`;
+            item.id = 'item-' + Math.random().toString(36).substr(2, 9);
+            item.draggable = true;
+            item.ondragstart = (e) => e.dataTransfer.setData("text", item.id);
+            item.oncontextmenu = (e) => {
+                e.preventDefault(); item.classList.toggle('selected');
+                item.classList.contains('selected') ? selectedItems.add(item) : selectedItems.delete(item);
+                updateSelectionUI();
+            };
+            if(imgSrc) item.innerHTML += `<img src="${imgSrc}">`;
+            item.innerHTML += `<span contenteditable="true" onmousedown="event.stopPropagation()">${label}</span>`;
+            const target = (targetZone === 'bank') ? document.getElementById('bank') : document.querySelector(`[data-id="${targetZone}"] .tier-items`);
+            (target || document.getElementById('bank')).appendChild(item);
+            updateLayout();
+        }
+
+        function addTier(name, color, id = null) {
+            const row = document.createElement('div');
+            row.className = 'tier-row'; row.dataset.id = id || 'tier-' + Date.now() + Math.random();
+            row.innerHTML = `
+                <div class="tier-header" style="background:${color}"><div class="tier-text" contenteditable="true">${name}</div></div>
+                <div class="tier-items" ondrop="drop(event)" ondragover="allowDrop(event)"></div>
+                <div class="action-anchor"><div class="tier-actions">
+                    <button class="btn-tool" onclick="moveRow(this,-1)">▲</button>
+                    <button class="btn-tool" onclick="moveRow(this,1)">▼</button>
+                    <button class="btn-tool" onclick="this.nextElementSibling.click()">🎨</button>
+                    <input type="color" style="display:none" value="${color}" oninput="this.closest('.tier-row').querySelector('.tier-header').style.background=this.value">
+                    <button class="btn-tool" style="background:#e74c3c" onclick="this.closest('.tier-row').remove()">✕</button>
+                </div></div>`;
+            document.getElementById('board').appendChild(row);
+            updateLayout();
+        }
+
+        // --- LAYOUT ENGINE ---
+        function updateLayout() {
+            const h = parseInt(document.getElementById('rangeH').value);
+            const w = document.getElementById('rangeW').value;
+            const s = document.getElementById('rangeS').value / 100;
+            const mode = document.getElementById('contrastMode').value;
+            
+            // Item UI Toggle
+            document.getElementById('itemShadControls').style.display = mode === 'style-shadow' ? 'block' : 'none';
+            document.getElementById('itemBgControls').style.display = mode === 'style-bg' ? 'block' : 'none';
+
+            // Global Style Props
+            document.documentElement.style.setProperty('--item-hbg-col', document.getElementById('itemHBGCol').value);
+            document.documentElement.style.setProperty('--item-hbg-op', document.getElementById('itemHBGO').value / 100);
+
+            // Row Updates
+            document.querySelectorAll('.tier-row').forEach(row => {
+                row.style.minHeight = h + 'px';
+                row.style.background = document.getElementById('tRowBg').value;
+                row.querySelector('.tier-header').style.width = w + 'px';
+                
+                const txt = row.querySelector('.tier-text');
+                txt.style.fontSize = document.getElementById('rangeTF').value + 'px';
+                txt.style.color = document.getElementById('tLabelCol').value;
+                const ts = document.getElementById('rangeTS').value;
+                const th = document.getElementById('rangeTH').value;
+                const to = document.getElementById('rangeTO').value / 100;
+                txt.style.textShadow = `rgba(0,0,0,${to}) 0px 0px ${ts}px `.repeat(th).split(' ').join(',').slice(0,-1);
+
+                const acts = row.querySelector('.tier-actions');
+                acts.className = 'tier-actions ' + (h >= 110 ? 'v-bar' : h >= 60 ? 'grid-bar' : 'h-bar');
+            });
+
+            // Item Updates
+            document.querySelectorAll('.item').forEach(i => {
+                i.style.width = (h * s) + 'px'; i.style.height = (h * s) + 'px';
+                i.className = `item ${mode} ${selectedItems.has(i) ? 'selected' : ''}`;
+                const span = i.querySelector('span');
+                span.style.fontSize = document.getElementById('rangeF').value + 'px';
+                span.style.color = document.getElementById('itemFC').value;
+                span.style.opacity = document.getElementById('itemFO').value / 100;
+                if(mode === 'style-shadow') {
+                    span.style.textShadow = `0px 0px ${document.getElementById('itemShS').value}px ${document.getElementById('itemShCol').value}`;
+                } else {
+                    span.style.textShadow = "none";
+                }
+            });
+
+            document.getElementById('listTitle').style.fontSize = document.getElementById('titleSize').value + 'px';
+            document.getElementById('listTitle').style.color = document.getElementById('titleCol').value;
+        }
+
+        // --- FILE MGMT ---
+        function resetToTemplate() { if(lastLoadedConfig) applyBase(lastLoadedConfig); }
+
+        async function saveData(asZip) {
+            const config = {
+                title: document.getElementById('listTitle').innerText,
+                sliders: {
+                    h: document.getElementById('rangeH').value, w: document.getElementById('rangeW').value, s: document.getElementById('rangeS').value,
+                    tf: document.getElementById('rangeTF').value, ts: document.getElementById('rangeTS').value, th: document.getElementById('rangeTH').value,
+                    to: document.getElementById('rangeTO').value, f: document.getElementById('rangeF').value, c: document.getElementById('contrastMode').value,
+                    titleS: document.getElementById('titleSize').value, titleC: document.getElementById('titleCol').value,
+                    tCol: document.getElementById('tLabelCol').value, rBg: document.getElementById('tRowBg').value,
+                    ifc: document.getElementById('itemFC').value, ifo: document.getElementById('itemFO').value,
+                    ishc: document.getElementById('itemShCol').value, ishs: document.getElementById('itemShS').value,
+                    ihbgc: document.getElementById('itemHBGCol').value, ihbgo: document.getElementById('itemHBGO').value
+                },
+                tiers: Array.from(document.querySelectorAll('.tier-row')).map(r => ({ id: r.dataset.id, name: r.querySelector('.tier-text').innerText, color: r.querySelector('.tier-header').style.backgroundColor })),
+                items: Array.from(document.querySelectorAll('.item')).map((item, idx) => ({ label: item.querySelector('span').innerText, hasImg: !!item.querySelector('img'), parent: item.parentElement.classList.contains('bank-zone') ? 'bank' : item.closest('.tier-row').dataset.id, imgName: `img_${idx}.png` }))
+            };
+            if (!asZip) triggerDownload(new Blob([JSON.stringify(config)], {type:"application/json"}), "template.json");
+            else {
+                const zip = new JSZip(); const imgF = zip.folder("images");
+                document.querySelectorAll('.item').forEach((item, idx) => {
+                    const img = item.querySelector('img');
+                    if(img && img.src.startsWith('data')) imgF.file(`img_${idx}.png`, img.src.split(',')[1], {base64: true});
+                });
+                zip.file("save_all.json", JSON.stringify(config));
+                triggerDownload(await zip.generateAsync({type:"blob"}), "full_tierlist.zip");
+            }
+        }
+
+        async function loadData(e) {
+            const file = e.target.files[0]; if (!file) return;
+            document.getElementById('board').innerHTML = ""; document.getElementById('bank').innerHTML = "";
+            if (file.name.endsWith('.json')) {
+                const rd = new FileReader(); rd.onload = (ev) => { lastLoadedConfig = JSON.parse(ev.target.result); applyBase(lastLoadedConfig); }; rd.readAsText(file);
+            } else {
+                const zip = await JSZip.loadAsync(file); 
+                const cfg = JSON.parse(await zip.file("save_all.json").async("text"));
+                lastLoadedConfig = cfg; applyBase(cfg);
+                for(const itm of cfg.items) {
+                    let src = null; if(itm.hasImg) {
+                        const b = await zip.file(`images/${itm.imgName}`).async("blob");
+                        src = await new Promise(r => { const fr = new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(b); });
+                    }
+                    spawnItem(itm.label, src, itm.parent);
+                }
+            }
+        }
+
+        function applyBase(cfg) {
+            document.getElementById('listTitle').innerText = cfg.title;
+            const s = cfg.sliders;
+            document.getElementById('rangeH').value = s.h; document.getElementById('rangeW').value = s.w; document.getElementById('rangeS').value = s.s;
+            document.getElementById('rangeTF').value = s.tf; document.getElementById('rangeTS').value = s.ts; document.getElementById('rangeTH').value = s.th;
+            document.getElementById('rangeTO').value = s.to || 80; document.getElementById('rangeF').value = s.f; document.getElementById('contrastMode').value = s.c;
+            document.getElementById('titleSize').value = s.titleS || 48; document.getElementById('titleCol').value = s.titleC || "#ffffff";
+            document.getElementById('tLabelCol').value = s.tCol || "#ffffff"; document.getElementById('tRowBg').value = s.rBg || "#1e1e1e";
+            document.getElementById('itemFC').value = s.ifc || "#ffffff"; document.getElementById('itemFO').value = s.ifo || 100;
+            document.getElementById('itemShCol').value = s.ishc || "#000000"; document.getElementById('itemShS').value = s.ishs || 3;
+            document.getElementById('itemHBGCol').value = s.ihbgc || "#000000"; document.getElementById('itemHBGO').value = s.ihbgo || 70;
+            cfg.tiers.forEach(t => addTier(t.name, t.color, t.id));
+            updateLayout();
+        }
+
+        // --- UTILS ---
+        function allowDrop(e) { e.preventDefault(); }
+        function drop(ev) {
+            ev.preventDefault();
+            const id = ev.dataTransfer.getData("text");
+            const el = document.getElementById(id);
+            let target = ev.target;
+            while (target && !target.classList.contains('tier-items') && !target.classList.contains('bank-zone')) target = target.parentElement;
+            if (target && el) { target.appendChild(el); updateLayout(); }
+        }
+        function moveRow(btn, dir) { const row = btn.closest('.tier-row'); if (dir === -1 && row.previousElementSibling) row.parentNode.insertBefore(row, row.previousElementSibling); else if (dir === 1 && row.nextElementSibling) row.parentNode.insertBefore(row.nextElementSibling, row); }
+        function updateSelectionUI() { document.getElementById('multi-delete-btn').style.display = selectedItems.size > 0 ? 'block' : 'none'; document.getElementById('sel-count').innerText = selectedItems.size; }
+        function deleteSelected() { if(confirm("Delete selection?")) { selectedItems.forEach(i => i.remove()); selectedItems.clear(); updateSelectionUI(); } }
+        function clearBank() { if(confirm("Clear bank?")) document.getElementById('bank').innerHTML = ""; }
+        function triggerDownload(b, n) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = n; a.click(); }
+        async function takeScreenshot() {
+            const area = document.getElementById('capture-zone');
+            document.querySelectorAll('.action-anchor').forEach(e => e.style.display='none');
+            const canv = await html2canvas(area, { backgroundColor: "#121212" });
+            canv.toBlob(b => triggerDownload(b, 'tier-list.png'));
+            document.querySelectorAll('.action-anchor').forEach(e => e.style.display='block');
+        }
+
+        window.onload = () => { [['S','#ff7f7f'],['A','#ffbf7f'],['B','#ffff7f']].forEach(s => addTier(s[0], s[1])); updateLayout(); };
+    </script>
+</body>
+</html>
